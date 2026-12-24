@@ -10,6 +10,10 @@ Pipeline de données en continu sur les stations Vélib' Métropole : collecte, 
 ![dbt](https://img.shields.io/badge/dbt-clickhouse-FF694B?logo=dbt&logoColor=white)
 ![Dagster](https://img.shields.io/badge/Dagster-orchestration-4F43DD)
 ![Grafana](https://img.shields.io/badge/Grafana-11-F46800?logo=grafana&logoColor=white)
+![Spark](https://img.shields.io/badge/Spark-Structured%20Streaming-E25A1C?logo=apachespark&logoColor=white)
+![Delta Lake](https://img.shields.io/badge/Delta%20Lake-lakehouse-00ADD4)
+![LightGBM](https://img.shields.io/badge/LightGBM-pr%C3%A9vision-2E8B57)
+![Azure](https://img.shields.io/badge/Azure-Terraform-0078D4)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ![Dashboard Grafana](docs/img/grafana.png)
@@ -27,6 +31,8 @@ flowchart LR
     D --> E
     E --> F["dbt<br/>staging, intermediate, marts"]
     F --> G["Grafana<br/>dashboards et alertes"]
+    C -- "Spark Structured Streaming" --> L["Delta Lake<br/>bronze, silver, gold"]
+    I["Historique public<br/>11 M de relevés"] --> M["LightGBM<br/>station vide dans 1 h ?"]
     H["Dagster<br/>planning et contrôles qualité"] -.-> F
 ```
 
@@ -76,6 +82,26 @@ Ces chiffres valent pour la soirée de la mesure. Conséquences concrètes :
 - La durée d'un épisode de station vide n'est précise qu'à l'heure environ.
 - La plupart des messages sont des répétitions, absorbées sans doublon. Publier uniquement les changements serait une optimisation évidente, mais je garde tout pour pouvoir mesurer la latence à chaque cycle.
 
+## Quelles stations seront vides dans une heure ?
+
+Un modèle apprend sur 11 millions de relevés réels, de novembre 2020 à mars 2021, puis il est jugé sur les deux semaines suivantes. Le jugement porte sur les stations **qui ont encore des vélos** : 1,2 % d'entre elles seront vides une heure plus tard.
+
+| Règle | PR-AUC | Alertes justes, sur 2 % de relevés signalés | Stations vides repérées |
+|---|---:|---:|---:|
+| Habitudes de la station à cette heure | 0,053 | 8 % | 13 % |
+| Les stations avec le moins de vélos | 0,083 | 12 % | 20 % |
+| **LightGBM calibré** | **0,155** | **20 %** | **33 %** |
+
+Le modèle repère donc un tiers des stations qui vont se vider, avec une alerte juste sur cinq. C'est nettement mieux qu'une règle simple, et encore loin d'une certitude. Ses probabilités sont fiables : là où il annonce 33 %, on observe 32 %.
+
+Mesure faite sur 15 % des relevés tirés au hasard, soit 1,03 million pour l'apprentissage et 224 683 pour le jugement. **Le modèle n'est pas branché au flux en direct**, qui publie trop rarement pour lui ([ADR 0005](docs/adr/0005-prevision.md)).
+
+## Un lakehouse à côté de ClickHouse
+
+Un job Spark Structured Streaming lit le même topic que ClickHouse, sans le gêner, et garde l'historique en tables Delta : bronze pour chaque message reçu, silver sans répétition, gold par quart d'heure. Un redémarrage ne perd rien et ne double rien : la CI le vérifie sur un vrai Redpanda ([ADR 0004](docs/adr/0004-delta-lakehouse.md)).
+
+`infra/azure` décrit la même chaîne avec Event Hubs, Data Lake Storage et Databricks. Le producteur n'y change pas, car Event Hubs parle le protocole Kafka ([ADR 0006](docs/adr/0006-azure.md)).
+
 ## Les règles d'ingénierie
 
 - **Idempotence.** La clé logique est `(station_id, last_reported)`. `ReplacingMergeTree` fusionne en arrière-plan, sans garantie de délai : la couche staging dédoublonne donc aussi à la lecture. Un test dbt et une vérification en CI le contrôlent.
@@ -120,11 +146,22 @@ uv sync
 uv run pytest -q && uv run ruff check .
 ```
 
+Pour la prévision, puis pour le lakehouse, qui demande Java 17 et la chaîne démarrée :
+
+```bash
+uv sync --extra forecast --extra lakehouse
+uv run python -m forecast.train --sample 0.15 --memory 700MB
+uv run python -m lakehouse.stream --once
+```
+
 La CI lance aussi `dbt build` sur un ClickHouse éphémère, avec un petit jeu de données fictif, puis vérifie le contenu des marts.
 
 ```
 producer/              collecte, validation, reprises, métriques
 clickhouse/init/       tables, moteur Kafka, vues matérialisées
+lakehouse/             flux Kafka vers Delta Lake, avec Spark
+forecast/              prévision des stations vides
+infra/azure/           la chaîne sur Azure, en Terraform
 dbt/                   staging, intermediate, marts, tests
 orchestration/         définitions Dagster
 grafana/provisioning/  source de données, dashboard, alertes
@@ -132,7 +169,7 @@ tests/                 tests unitaires et données de CI
 docs/adr/              décisions d'architecture
 ```
 
-Décisions documentées : [Redpanda plutôt que Kafka](docs/adr/0001-redpanda.md), [ClickHouse plutôt que Postgres ou Timescale](docs/adr/0002-clickhouse.md), [Dagster plutôt qu'Airflow](docs/adr/0003-dagster.md).
+Décisions documentées : [Redpanda plutôt que Kafka](docs/adr/0001-redpanda.md), [ClickHouse plutôt que Postgres ou Timescale](docs/adr/0002-clickhouse.md), [Dagster plutôt qu'Airflow](docs/adr/0003-dagster.md), [Delta Lake à côté de ClickHouse](docs/adr/0004-delta-lakehouse.md), [prévision des stations vides](docs/adr/0005-prevision.md), [Azure](docs/adr/0006-azure.md).
 
 ## Limites
 
@@ -140,11 +177,15 @@ Décisions documentées : [Redpanda plutôt que Kafka](docs/adr/0001-redpanda.md
 - **Mono-nœud.** Redpanda et ClickHouse tournent chacun sur un nœud. La tolérance couvre une panne de ClickHouse, pas celle de Redpanda ni de la machine.
 - **Marts reconstruits en entier.** Ça convient à ce volume, mais `mart_network_kpis` devrait passer en incrémental pour durer.
 - **Superposition des pannes non testée.** Par exemple, une panne de Redpanda pendant une reprise.
+- **Prévision apprise sur 2020-2021.** Couvre-feux, réseau plus petit, autre fréquence de relevés : les scores ne valent pas pour aujourd'hui.
+- **Azure jamais déployé.** La configuration Terraform est validée, rien de plus.
 - **Dagster en mode développement** : suffisant ici, mais pas une configuration de production.
 
 ## Source
 
 Données ouvertes [Vélib' Métropole](https://www.velib-metropole.fr/donnees-open-data-gbfs-du-service-velib-metropole), flux GBFS, sous licence ouverte.
+
+L'historique 2020-2021 utilisé par la prévision a été compilé à partir de ces données par [lovasoa](https://github.com/lovasoa/historique-velib-opendata).
 
 ## Licence
 

@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import time
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
@@ -51,6 +52,24 @@ def publish_payload(
     metrics.dead_lettered += len(rejected)
 
 
+def kafka_config(env: Mapping[str, str]) -> dict[str, Any]:
+    """Local broker by default. A managed one (Azure Event Hubs, for example) asks for a login."""
+    config: dict[str, Any] = {
+        "bootstrap.servers": env.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:19092"),
+        "enable.idempotence": True,
+        "linger.ms": 200,
+        "compression.type": env.get("KAFKA_COMPRESSION", "zstd"),
+    }
+    if env.get("KAFKA_SASL_PASSWORD"):
+        config |= {
+            "security.protocol": "SASL_SSL",
+            "sasl.mechanism": "PLAIN",
+            "sasl.username": env.get("KAFKA_SASL_USERNAME", "$ConnectionString"),
+            "sasl.password": env["KAFKA_SASL_PASSWORD"],
+        }
+    return config
+
+
 async def run(
     bus: MessageBus, interval: float, metrics: Metrics, cycles: int | None = None
 ) -> None:
@@ -81,14 +100,7 @@ def main() -> None:
     if args.interval < MIN_INTERVAL_SECONDS:
         parser.error(f"--interval doit valoir au moins {MIN_INTERVAL_SECONDS} s")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    bus = Producer(
-        {
-            "bootstrap.servers": os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:19092"),
-            "enable.idempotence": True,
-            "linger.ms": 200,
-            "compression.type": "zstd",
-        }
-    )
+    bus = Producer(kafka_config(os.environ))
     asyncio.run(run(bus, args.interval, Metrics(), args.cycles))
 
 

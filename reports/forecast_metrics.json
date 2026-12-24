@@ -1,0 +1,68 @@
+{
+  "rows": {
+    "train": 1026023,
+    "valid": 140290,
+    "test": 224683
+  },
+  "stations": 1364,
+  "test_period": [
+    "2021-03-27 04:05:00",
+    "2021-04-09 11:24:00"
+  ],
+  "empty_rate_test": 0.022,
+  "empty_rate_test_among_non_empty": 0.0121,
+  "trees": 51,
+  "all": {
+    "persistance": {
+      "roc_auc": 0.7246,
+      "pr_auc": 0.2274,
+      "brier": 0.02346,
+      "precision": 0.471,
+      "recall": 0.4273
+    },
+    "profil_habituel": {
+      "roc_auc": 0.7891,
+      "pr_auc": 0.0945,
+      "brier": 0.02131,
+      "precision": 0.1485,
+      "recall": 0.1347
+    },
+    "moins_de_velos": {
+      "roc_auc": 0.94,
+      "pr_auc": 0.3013,
+      "brier": 0.04747,
+      "precision": 0.471,
+      "recall": 0.4273
+    },
+    "lightgbm": {
+      "roc_auc": 0.9466,
+      "pr_auc": 0.3998,
+      "brier": 0.01621,
+      "precision": 0.4456,
+      "recall": 0.4043
+    }
+  },
+  "still_has_bikes": {
+    "profil_habituel": {
+      "roc_auc": 0.8007,
+      "pr_auc": 0.0534,
+      "brier": 0.01314,
+      "precision": 0.0819,
+      "recall": 0.1349
+    },
+    "moins_de_velos": {
+      "roc_auc": 0.9045,
+      "pr_auc": 0.0825,
+      "brier": 0.03669,
+      "precision": 0.122,
+      "recall": 0.2008
+    },
+    "lightgbm": {
+      "roc_auc": 0.9233,
+      "pr_auc": 0.1546,
+      "brier": 0.01091,
+      "precision": 0.1977,
+      "recall": 0.3256
+    }
+  }
+}
