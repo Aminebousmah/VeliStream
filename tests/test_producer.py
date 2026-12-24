@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
-from producer.__main__ import DLQ_TOPIC, STATUS_TOPIC, publish_payload
+from producer.__main__ import DLQ_TOPIC, STATUS_TOPIC, kafka_config, publish_payload
 from producer.client import FeedError, backoff_delay, fetch_json
 from producer.metrics import Metrics
 from producer.models import StationInformation, StationStatus, parse_statuses
@@ -179,3 +179,15 @@ class TestRetries:
             assert await fetch_json(client, "https://feed.test/x", sleep=self.no_sleep) == {
                 "ok": True
             }
+
+
+class TestBrokerConfig:
+    def test_local_broker_needs_no_login(self):
+        config = kafka_config({})
+        assert config["bootstrap.servers"] == "localhost:19092"
+        assert "sasl.password" not in config
+
+    def test_managed_broker_is_always_encrypted(self):
+        config = kafka_config({"KAFKA_SASL_PASSWORD": "test-value", "KAFKA_COMPRESSION": "none"})
+        assert config["security.protocol"] == "SASL_SSL"
+        assert config["compression.type"] == "none"

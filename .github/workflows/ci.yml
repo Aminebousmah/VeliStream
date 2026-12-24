@@ -35,3 +35,42 @@ jobs:
       - run: uv run dbt build --profiles-dir .
         working-directory: dbt
       - run: uv run python tests/check_marts.py
+
+  forecast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12
+      - run: uv sync --extra forecast
+      - run: uv run pytest -q tests/test_forecast.py
+
+  lakehouse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12
+      - run: uv sync --extra lakehouse
+      - run: uv run pytest -q tests/test_lakehouse.py
+      - name: The same job on a real Redpanda
+        run: |
+          docker compose up -d --wait redpanda
+          docker compose run --rm topics
+          uv run python tests/check_streaming.py
+
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/azure
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -diff
+      - run: terraform init -backend=false
+      - run: terraform validate
