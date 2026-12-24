@@ -9,7 +9,7 @@ pytest.importorskip("delta")
 from lakehouse import stream
 from producer.models import StationStatus
 
-BASE = 1_780_000_000
+BASE = 1_779_999_300  # the start of a quarter of an hour
 
 
 def status(station: int, reported: int, bikes: int, fetched: int, ebikes: int = 1) -> str:

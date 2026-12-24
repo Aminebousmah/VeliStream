@@ -34,12 +34,12 @@ resource "azurerm_resource_group" "main" {
 
 resource "azurerm_eventhub_namespace" "main" {
   name                = "evhns-velistream-${var.suffix}"
-  location             = azurerm_resource_group.main.location
-  resource_group_name  = azurerm_resource_group.main.name
-  sku                  = "Standard" # the first tier with the Kafka endpoint
-  capacity             = 1
-  minimum_tls_version  = "1.2"
-  tags                 = local.tags
+  location            = azurerm_resource_group.main.location
+  resource_group_name = azurerm_resource_group.main.name
+  sku                 = "Standard" # the first tier with the Kafka endpoint
+  capacity            = 1
+  minimum_tls_version = "1.2"
+  tags                = local.tags
 }
 
 resource "azurerm_eventhub" "topics" {

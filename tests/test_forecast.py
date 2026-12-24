@@ -2,11 +2,12 @@
 
 from datetime import datetime, timedelta
 
-import numpy as np
-import pandas as pd
 import pytest
 
 pytest.importorskip("lightgbm")
+
+import numpy as np
+import pandas as pd
 
 from forecast import features as ft
 from forecast.history import connect
