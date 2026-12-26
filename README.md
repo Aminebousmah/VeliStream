@@ -20,6 +20,8 @@ Pipeline de données en continu sur les stations Vélib' Métropole : collecte, 
 
 *Capture réelle du dashboard, à l'heure de Paris. Le pic de latence vers 19h50 correspond à la panne provoquée pour le test.*
 
+**Sommaire** : [L'architecture](#larchitecture) · [Ce qui a été mesuré](#ce-qui-a-été-mesuré) · [Quelles stations seront vides dans une heure ?](#quelles-stations-seront-vides-dans-une-heure-) · [Un lakehouse à côté de ClickHouse](#un-lakehouse-à-côté-de-clickhouse) · [Les règles d'ingénierie](#les-règles-dingénierie) · [Marts et contrôles](#marts-et-contrôles) · [Démarrage](#démarrage) · [Limites](#limites)
+
 ## L'architecture
 
 ```mermaid
